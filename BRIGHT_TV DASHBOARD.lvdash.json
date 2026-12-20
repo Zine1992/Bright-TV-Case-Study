@@ -1,0 +1,623 @@
+{
+  "datasets": [
+    {
+      "name": "user_demographics",
+      "displayName": "User Demographics",
+      "queryLines": [
+        "SELECT\n",
+        "  *\n",
+        "FROM\n",
+        "  bright_tv_dataset.viewership.dataset_tv"
+      ]
+    },
+    {
+      "name": "viewership_data",
+      "displayName": "Viewership Data",
+      "queryLines": [
+        "SELECT\n",
+        "  *\n",
+        "FROM\n",
+        "  brighttv.data.viewerships"
+      ]
+    },
+    {
+      "name": "enriched_viewership",
+      "displayName": "Enriched Viewership Analysis",
+      "queryLines": [
+        "WITH user_profiles AS (\n",
+        "  SELECT\n",
+        "    UserID,\n",
+        "    CASE\n",
+        "      WHEN\n",
+        "        TRIM(Province) = ''\n",
+        "        OR Province IS NULL\n",
+        "      THEN\n",
+        "        'Uncategorized'\n",
+        "      WHEN Province = 'None' THEN 'Uncategorized'\n",
+        "      ELSE Province\n",
+        "    END AS Region,\n",
+        "    Age,\n",
+        "    CASE\n",
+        "      WHEN Age = 0 THEN 'Infants'\n",
+        "      WHEN Age BETWEEN 1 AND 12 THEN 'Kids'\n",
+        "      WHEN Age BETWEEN 13 AND 19 THEN 'Teenager'\n",
+        "      WHEN Age BETWEEN 20 AND 35 THEN 'Youth'\n",
+        "      WHEN Age BETWEEN 36 AND 50 THEN 'Adult'\n",
+        "      WHEN Age BETWEEN 51 AND 65 THEN 'Elder'\n",
+        "      WHEN Age > 65 THEN 'Pensioner'\n",
+        "      ELSE 'Unknown'\n",
+        "    END AS age_groups,\n",
+        "    CASE\n",
+        "      WHEN\n",
+        "        email IS NOT NULL\n",
+        "        AND TRIM(email) <> ''\n",
+        "        AND LOWER(email) <> 'none'\n",
+        "      THEN\n",
+        "        1\n",
+        "      ELSE 0\n",
+        "    END AS email_flag,\n",
+        "    CASE\n",
+        "      WHEN\n",
+        "        `Social Media Handle` IS NOT NULL\n",
+        "        AND TRIM(`Social Media Handle`) <> ''\n",
+        "        AND LOWER(`Social Media Handle`) <> 'none'\n",
+        "      THEN\n",
+        "        1\n",
+        "      ELSE 0\n",
+        "    END AS sm_flag,\n",
+        "    CASE\n",
+        "      WHEN LOWER(TRIM(Race)) = 'other' THEN 'None'\n",
+        "      WHEN\n",
+        "        TRIM(Race) = ''\n",
+        "        OR Race IS NULL\n",
+        "      THEN\n",
+        "        'None'\n",
+        "      ELSE Race\n",
+        "    END AS Race,\n",
+        "    CASE\n",
+        "      WHEN\n",
+        "        TRIM(gender) = ''\n",
+        "        OR gender IS NULL\n",
+        "      THEN\n",
+        "        'None'\n",
+        "      ELSE gender\n",
+        "    END AS Gender\n",
+        "  FROM\n",
+        "    bright_tv_dataset.viewership.dataset_tv\n",
+        "),\n",
+        "viewership AS (\n",
+        "  SELECT\n",
+        "    COALESCE(UserID0, UserID4) AS userid,\n",
+        "    DATE_FORMAT(RecordDate2, 'yyyyMM') AS month_id,\n",
+        "    TO_DATE(RecordDate2) AS watch_date,\n",
+        "    DATE_FORMAT(RecordDate2, 'dd') AS day_of_month,\n",
+        "    DAYNAME(RecordDate2) AS day_name,\n",
+        "    CASE\n",
+        "      WHEN DAYNAME(RecordDate2) IN ('Sat', 'Sun') THEN 'weekend'\n",
+        "      ELSE 'weekday'\n",
+        "    END AS day_classification,\n",
+        "    MONTHNAME(RecordDate2) AS month_name,\n",
+        "    CASE\n",
+        "      WHEN Channel2 IN ('SawSee', 'Sawsee') THEN 'SawSee'\n",
+        "      WHEN\n",
+        "        Channel2 IN (\n",
+        "          'SuperSport Live Events', 'Live on SuperSport', 'Supersport Live Events', 'DStv Events 1'\n",
+        "        )\n",
+        "      THEN\n",
+        "        'Live Events'\n",
+        "      ELSE Channel2\n",
+        "    END AS Tv_channel,\n",
+        "    DATE_FORMAT(RecordDate2, 'HH:mm:ss') AS watch_time,\n",
+        "    CASE\n",
+        "      WHEN\n",
+        "        DATE_FORMAT(RecordDate2, 'HH:mm:ss') BETWEEN '00:00:00' AND '05:59:59'\n",
+        "      THEN\n",
+        "        '01. Midnight'\n",
+        "      WHEN DATE_FORMAT(RecordDate2, 'HH:mm:ss') BETWEEN '06:00:00' AND '11:59:59' THEN '02. Morning'\n",
+        "      WHEN\n",
+        "        DATE_FORMAT(RecordDate2, 'HH:mm:ss') BETWEEN '12:00:00' AND '16:59:59'\n",
+        "      THEN\n",
+        "        '03. Afternoon'\n",
+        "      ELSE '04. Evening'\n",
+        "    END AS time_of_day,\n",
+        "    DATE_FORMAT(`Duration 2`, 'HH:mm:ss') AS duration,\n",
+        "    CASE\n",
+        "      WHEN\n",
+        "        DATE_FORMAT(`Duration 2`, 'HH:mm:ss') BETWEEN '00:05:00' AND '00:30:00'\n",
+        "      THEN\n",
+        "        '01. Low Usage: <30 min'\n",
+        "      WHEN\n",
+        "        DATE_FORMAT(`Duration 2`, 'HH:mm:ss') BETWEEN '00:30:01' AND '00:59:59'\n",
+        "      THEN\n",
+        "        '02. Med Usage: <60 min'\n",
+        "      WHEN DATE_FORMAT(`Duration 2`, 'HH:mm:ss') > '00:59:59' THEN '03. High Usage: >60 min'\n",
+        "      ELSE '04. No Usage'\n",
+        "    END AS screen_time_bucket,\n",
+        "    HOUR(RecordDate2) AS hour_of_day\n",
+        "  FROM\n",
+        "    brighttv.data.viewerships\n",
+        ")\n",
+        "SELECT\n",
+        "  COALESCE(A.userid, B.UserID) AS sub_id,\n",
+        "  A.month_id,\n",
+        "  A.watch_date,\n",
+        "  A.day_of_month,\n",
+        "  A.day_name,\n",
+        "  A.day_classification,\n",
+        "  A.month_name,\n",
+        "  A.Tv_channel,\n",
+        "  A.watch_time,\n",
+        "  A.time_of_day,\n",
+        "  A.hour_of_day,\n",
+        "  A.screen_time_bucket,\n",
+        "  A.duration,\n",
+        "  B.Region,\n",
+        "  B.age_groups,\n",
+        "  B.email_flag,\n",
+        "  B.sm_flag,\n",
+        "  B.Race,\n",
+        "  B.Gender\n",
+        "FROM\n",
+        "  viewership AS A\n",
+        "    LEFT JOIN user_profiles AS B\n",
+        "      ON A.userid = B.UserID"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "1611bdf6",
+      "displayName": "Untitled page",
+      "layout": [
+        {
+          "widget": {
+            "name": "gender_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "Gender",
+                      "expression": "`Gender`"
+                    },
+                    {
+                      "name": "countdistinct(sub_id)",
+                      "expression": "COUNT(DISTINCT `sub_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Subscribers by Gender",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "Gender",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "countdistinct(sub_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "age_groups_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "age_groups",
+                      "expression": "`age_groups`"
+                    },
+                    {
+                      "name": "countdistinct(sub_id)",
+                      "expression": "COUNT(DISTINCT `sub_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Subscribers by Age Groups",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "age_groups",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "countdistinct(sub_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 0,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "province_horizontal",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "countdistinct(sub_id)",
+                      "expression": "COUNT(DISTINCT `sub_id`)"
+                    },
+                    {
+                      "name": "Region",
+                      "expression": "`Region`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Subscribers by Province",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "countdistinct(sub_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "Region",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 0,
+            "width": 4,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "race_pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "countdistinct(sub_id)",
+                      "expression": "COUNT(DISTINCT `sub_id`)"
+                    },
+                    {
+                      "name": "Race",
+                      "expression": "`Race`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Subscribers by Race",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "countdistinct(sub_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "Race",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "channel_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "Tv_channel",
+                      "expression": "`Tv_channel`"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Viewership by TV Channel",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "Tv_channel",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 8,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "screen_time_column",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "screen_time_bucket",
+                      "expression": "`screen_time_bucket`"
+                    },
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Screen Time Distribution",
+                "showTitle": true
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "screen_time_bucket",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "time_of_day_pie",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "count(*)",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "time_of_day",
+                      "expression": "`time_of_day`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Viewing by Time of Day",
+                "showTitle": true
+              },
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "count(*)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "time_of_day",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 8
+          }
+        },
+        {
+          "widget": {
+            "name": "monthly_line",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "enriched_viewership",
+                  "fields": [
+                    {
+                      "name": "month_id",
+                      "expression": "`month_id`"
+                    },
+                    {
+                      "name": "countdistinct(sub_id)",
+                      "expression": "COUNT(DISTINCT `sub_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Monthly Viewership",
+                "showTitle": true
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month_id",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "countdistinct(sub_id)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 12,
+            "height": 8
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
